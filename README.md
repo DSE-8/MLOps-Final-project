@@ -10,7 +10,7 @@
 
 ## Delivery dates
 
-- 11/1 23:59 : **Submission deadline. Report + Presentation**
+- 11/1 : **Submission deadline. Report + Presentation**
     - Status: Pending
 - 11/1 : **Presentation. (max 12 min)**
     - Status: Pending
