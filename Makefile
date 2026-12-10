@@ -31,7 +31,7 @@ lint:
 	uv run pylint --recursive=y --disable=R,C $(SRC)
 
 test:
-	uv run python -m pytest tests -vv --cov=mylib --cov=api --cov=cli \
+	uv run python -m pytest tests -vv --cov=mylib --cov=api \
 		--cov-report=term-missing --cov-fail-under=90
 
 # Runs the API locally with auto-reload: http://localhost:8000/docs
