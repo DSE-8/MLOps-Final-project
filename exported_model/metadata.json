@@ -1,0 +1,7 @@
+{
+    "model_name": "oxford_pets_classifier",
+    "version": 1,
+    "run_id": "643e777f52c34a1485fe469d2d737efd",
+    "val_accuracy": 0.8777173913043478,
+    "test_accuracy": 0.8691741618969746
+}

@@ -1,0 +1,31 @@
+# Virtual environments
+.venv
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+#*.lock
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Tests
+.coverage
+.pytest_cache/
+
+# Dataset local
+data/
+
+# Experimentos y base de datos local de MLflow
+mlruns/
+mlflow.db
+
+# Reportes y artefactos temporales de Optuna / exportación
+optuna_trials_report.csv
+
+
+htmlcov/
