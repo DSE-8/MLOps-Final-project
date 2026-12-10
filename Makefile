@@ -7,7 +7,7 @@ PATH := $(HOME)/.local/bin:$(PATH)
 IMAGE ?= classifier-api
 PORT ?= 8000
 # Source folders checked by black and pylint
-SRC := mylib api cli
+SRC := mylib api gui
 
 # Specify targets that are orders, not files, so that it executes them if someone creates a file/folder with the same name
 .PHONY: install format format-check lint test run-api run-gui docker-build docker-run refactor all

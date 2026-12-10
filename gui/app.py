@@ -6,6 +6,7 @@ only calls the /calculate endpoint of the REST API (backend) through HTTP. The U
 of the API is read from the API_URL environment variable, so it does not need to
 be hard-coded. It is hosted on Render as a web service of its own (see README.md).
 """
+
 import io
 import os
 
@@ -18,6 +19,7 @@ API_URL = os.environ.get("API_URL", "http://localhost:8000").rstrip("/")
 # Render's free services sleep after ~15 min of inactivity and need up to a minute to
 # wake up; the first request may have to wake up the API too, so the timeout is generous
 TIMEOUT = float(os.environ.get("API_TIMEOUT", "90"))
+
 
 def predict(image):
     """Calls the API and returns the predicted class or a readable error message."""
@@ -32,9 +34,7 @@ def predict(image):
     files = {"file": ("image.png", img_bytes, "image/png")}
 
     try:
-        response = requests.post(
-            f"{API_URL}/predict", files=files, timeout=TIMEOUT
-        )
+        response = requests.post(f"{API_URL}/predict", files=files, timeout=TIMEOUT)
     except requests.exceptions.Timeout:
         return "Error: the API did not answer in time (it may be starting, try again)"
     except requests.exceptions.RequestException as exc:

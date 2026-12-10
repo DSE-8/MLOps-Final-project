@@ -4,6 +4,8 @@ Integration testing with the API
 
 from pathlib import Path
 import pytest
+import io
+from PIL import Image
 from fastapi.testclient import TestClient
 
 from api.api import app
@@ -22,6 +24,11 @@ def client():
         yield c
 
 
+@pytest.fixture
+def black_64x64():
+    return Image.new(mode="RGB", size=(64, 64))
+
+
 def test_home_endpoint(client):
     """Verify that the endpoint / returns the home page."""
     response = client.get("/")
@@ -36,14 +43,16 @@ def test_health_endpoint(client):
     assert response.json() == {"status": "ok"}
 
 
-def test_predict(client):
+def test_predict(client, black_64x64):
     """Verify that the endpoint /predict performs every operation correctly."""
+    img_bytes = io.BytesIO()
+    black_64x64.save(img_bytes, format="PNG")
+    img_bytes.seek(0)
 
-    with open(TEST_IMAGE, "rb") as img_file:
-        response = client.post(
-            "/predict",
-            files={"file": ("test_pet.png", img_file, "image/png")},
-        )
+    response = client.post(
+        "/predict",
+        files={"file": ("test_pet.png", img_bytes, "image/png")},
+    )
 
     assert response.status_code == 200
     data = response.json()
