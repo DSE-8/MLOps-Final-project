@@ -4,13 +4,13 @@ SHELL := /bin/bash
 PATH := $(HOME)/.local/bin:$(PATH)
 
 # Local port of the API (can be overridden: make run-api PORT=9000)
-IMAGE ?= classifier-api
+IMAGE ?= mlops-final-project
 PORT ?= 8000
 # Source folders checked by black and pylint
 SRC := mylib api gui
 
 # Specify targets that are orders, not files, so that it executes them if someone creates a file/folder with the same name
-.PHONY: install format format-check lint test run-api run-gui docker-build docker-run refactor all
+.PHONY: install format format-check lint test run-api run-gui docker-build docker-run docker-tag docker-push docker-upload refactor all
 
 # Installs uv (if needed) and the dependencies, failing if uv.lock is out of date
 install:
@@ -48,6 +48,14 @@ docker-build:
 
 docker-run:
 	docker run --rm -p $(PORT):8000 $(IMAGE)
+
+docker-tag: docker-build
+	docker tag $(IMAGE) $(DHU)/$(IMAGE):latest
+
+docker-push:
+	docker push $(DHU)/$(IMAGE):latest
+
+docker-upload: docker-build docker-tag docker-push
 
 refactor: format lint
 

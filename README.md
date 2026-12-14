@@ -8,6 +8,10 @@
 - Iñaki Garin
 - Diego Suarez
 
+## Deploy links:
+API: https://mlops-final-project-latest-puxo.onrender.com
+GUI: https://mlops-final-project-bbel.onrender.com
+
 ## Delivery dates
 
 - 11/1 : **Submission deadline. Report + Presentation**

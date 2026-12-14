@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 env:
-  IMAGE_NAME: classifier-api
+  IMAGE_NAME: mlops-final-project
 
 jobs:
   # 1. Continuous integration: format, lint and tests (also for pull requests)
