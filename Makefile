@@ -71,7 +71,7 @@ clean_data:
 clean_cache:
 	find . -type d -name "__pycache__" -exec rm -rf {} +
 
-run_jupyter: install
+run-jupyter: install
 	uv run --with jupyterlab jupyter lab
 
 clean: clean_enviroment clean_data clean_cache

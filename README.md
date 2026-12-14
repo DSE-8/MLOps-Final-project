@@ -9,8 +9,8 @@
 - Diego Suarez
 
 ## Deploy links:
-API: https://mlops-final-project-latest-puxo.onrender.com
-GUI: https://mlops-final-project-bbel.onrender.com
+- API: https://mlops-final-project-latest-puxo.onrender.com
+- GUI: https://mlops-final-project-bbel.onrender.com
 
 ## Delivery dates
 
@@ -23,6 +23,7 @@ GUI: https://mlops-final-project-bbel.onrender.com
 
 <details>
 <summary><strong>Make</strong></summary>
+
 <details>
 
 Commands to automate some functions.
@@ -61,6 +62,7 @@ Check everything passes all necessary checks and tests.
 make all
 ```
 </details>
+
 <details>
 <summary><strong>Convenience</strong></summary>
 
@@ -88,7 +90,7 @@ make clean_cache
 
 Runs jupyter lab in the terminal.
 ```bash
-make run_jupyter
+make run-jupyter
 ```
 </details>
 </details>
