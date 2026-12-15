@@ -2,12 +2,11 @@
 Gradio GUI of the Classifier (frontend).
 
 It is a microservice of its own: it does not import the logic of the project, it
-only calls the /calculate endpoint of the REST API (backend) through HTTP. The URL
+only calls the /predict endpoint of the REST API (backend) through HTTP. The URL
 of the API is read from the API_URL environment variable, so it does not need to
 be hard-coded. It is hosted on Render as a web service of its own (see README.md).
 """
 
-import io
 import os
 
 import gradio as gr
@@ -21,27 +20,57 @@ API_URL = os.environ.get("API_URL", "http://localhost:8000").rstrip("/")
 TIMEOUT = float(os.environ.get("API_TIMEOUT", "90"))
 
 
-def predict(image):
-    """Calls the API and returns the predicted class or a readable error message."""
-    if image is None:
-        return "Error: an image is required"
+def parse_features(raw_text: str) -> list[float]:
+    """Parse a comma-separated (or whitespace-separated) string into floats."""
+    if not raw_text or not raw_text.strip():
+        raise ValueError("Please enter comma-separated numerical feature values.")
 
-    # Convert the PIL Image from Gradio into PNG bytes in memory
-    img_bytes = io.BytesIO()
-    image.save(img_bytes, format="PNG")
-    img_bytes.seek(0)
-
-    files = {"file": ("image.png", img_bytes, "image/png")}
+    # Normalize brackets/newlines so users can paste Python lists or CSV rows directly
+    cleaned = raw_text.strip().strip("[]")
+    tokens = [tok.strip() for tok in cleaned.split(",") if tok.strip()]
 
     try:
-        response = requests.post(f"{API_URL}/predict", files=files, timeout=TIMEOUT)
+        return [float(tok) for tok in tokens]
+    except ValueError as exc:
+        raise ValueError(
+            "All feature values must be valid numbers separated by commas."
+        ) from exc
+
+
+def format_prediction(prediction: dict) -> str:
+    """Format the JSON prediction dictionary into a clean, readable summary."""
+    label = prediction.get("class_label", "Unknown")
+    class_idx = prediction.get("class_index", "?")
+    pos_prob = prediction.get("positive_probability", 0.0)
+    confidence = prediction.get("confidence_score", 0.0)
+
+    return (
+        f"Predicted Class: {label} (index: {class_idx})\n"
+        f"Positive Class Probability: {pos_prob:.4f}\n"
+        f"Confidence Score: {confidence:.4f}"
+    )
+
+
+def predict(features_text: str) -> str:
+    """Parse user features, call the /predict API, and return a readable result."""
+    try:
+        features = parse_features(features_text)
+    except ValueError as exc:
+        return f"Input Error: {exc}"
+
+    try:
+        response = requests.post(
+            f"{API_URL}/predict",
+            json={"features": features},
+            timeout=TIMEOUT,
+        )
     except requests.exceptions.Timeout:
         return "Error: the API did not answer in time (it may be starting, try again)"
     except requests.exceptions.RequestException as exc:
         return f"Error: could not connect to the API ({exc})"
 
     if response.ok:
-        return str(response.json()["prediction"])
+        return format_prediction(response.json()["prediction"])
 
     try:
         detail = response.json().get("detail", response.text)
@@ -50,14 +79,23 @@ def predict(image):
     return f"Error {response.status_code}: {detail}"
 
 
+SAMPLE_ROW = ", ".join(["0.10"] * 20)
+
 # GUI created using Gradio
 demo = gr.Interface(
     fn=predict,
-    inputs=gr.Image(type="pil", label="Image to classify"),
-    outputs=gr.Textbox(label="Prediction"),
-    title="Classifier created with FastAPI and Gradio",
+    inputs=gr.Textbox(
+        label="Feature Vector (comma-separated numbers)",
+        placeholder="e.g. 0.12, -1.45, 0.88, ...",
+        value=SAMPLE_ROW,
+        lines=3,
+    ),
+    outputs=gr.Textbox(label="Prediction", lines=4),
+    examples=[[SAMPLE_ROW]],
+    title="Tabular Classifier created with FastAPI and Gradio",
     description=(
-        "Interactive classifier using the /predict endpoint of the API. "
+        "Interactive imbalanced binary classifier using the /predict endpoint of the API. "
+        "Paste a comma-separated row of numerical features (with or without square brackets). "
         "The first request may take a while if the API is starting."
     ),
 )

@@ -4,84 +4,96 @@ Integration testing with the API
 
 from pathlib import Path
 import pytest
-import io
-from PIL import Image
 from fastapi.testclient import TestClient
 
 from api.api import app
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-TEST_IMAGE = BASE_DIR / "img.png"
 EXPORTED_DIR = BASE_DIR / "exported_model"
 MODEL_PATH = EXPORTED_DIR / "model.onnx"
 LABELS_PATH = EXPORTED_DIR / "labels.json"
 
 
-@pytest.fixture
-def client():
+@pytest.fixture(name="client")
+def fixture_client():
     """Testing client from FastAPI with lifespan context execution."""
     with TestClient(app) as c:
         yield c
 
 
-@pytest.fixture
-def black_64x64():
-    return Image.new(mode="RGB", size=(64, 64))
+@pytest.fixture(name="sample_features")
+def fixture_sample_features(client: TestClient) -> list[float]:
+    """Build a valid feature list matching the model's expected feature count."""
+    num_features = client.get("/health").json()["num_features"]
+    return [0.1] * num_features
 
 
-def test_home_endpoint(client):
+def test_home_endpoint(client: TestClient) -> None:
     """Verify that the endpoint / returns the home page."""
     response = client.get("/")
     assert response.status_code == 200
     assert "Classifier" in response.text
 
 
-def test_health_endpoint(client):
-    """Verify that the health check answers."""
+def test_health_endpoint(client: TestClient) -> None:
+    """Verify that the health check answers and reports feature count."""
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    payload = response.json()
+    assert payload["status"] == "ok"
+    assert isinstance(payload["num_features"], int)
+    assert payload["num_features"] > 0
 
 
-def test_predict(client, black_64x64):
-    """Verify that the endpoint /predict performs every operation correctly."""
-    img_bytes = io.BytesIO()
-    black_64x64.save(img_bytes, format="PNG")
-    img_bytes.seek(0)
-
-    response = client.post(
-        "/predict",
-        files={"file": ("test_pet.png", img_bytes, "image/png")},
-    )
+def test_predict(client: TestClient, sample_features: list[float]) -> None:
+    """Verify that /predict returns class index, label, probability, and confidence."""
+    response = client.post("/predict", json={"features": sample_features})
 
     assert response.status_code == 200
     data = response.json()
     assert "prediction" in data
-    assert "class_label" in data["prediction"]
-    assert "confidence_score" in data["prediction"]
+    prediction = data["prediction"]
+    assert prediction["class_index"] in (0, 1)
+    assert isinstance(prediction["class_label"], str)
+    assert 0.0 <= prediction["positive_probability"] <= 1.0
+    assert 0.0 <= prediction["confidence_score"] <= 1.0
 
 
-def test_invalid_parameters(client):
-    """Verify that non-numeric parameters are rejected."""
-    with TestClient(app) as client:
-        response = client.post(
-            "/predict",
-            files={"file": ("test.txt", b"invalid data", "text/plain")},
-        )
-    assert response.status_code == 400
-    assert "detail" in response.json()
-
-
-def test_missing_parameters(client):
-    """Verify that missing parameters are rejected."""
+def test_predict_batch(client: TestClient, sample_features: list[float]) -> None:
+    """Verify that /predict/batch scores multiple rows in a single call."""
     response = client.post(
-        "/predict",
+        "/predict/batch",
+        json={"instances": [sample_features, sample_features]},
     )
-    assert response.status_code == 422  # FastAPI returns 422 for validation errors
+
+    assert response.status_code == 200
+    data = response.json()
+    assert "predictions" in data
+    assert len(data["predictions"]) == 2
+    for item in data["predictions"]:
+        assert item["class_index"] in (0, 1)
+        assert isinstance(item["class_label"], str)
+
+
+def test_invalid_parameters(client: TestClient, sample_features: list[float]) -> None:
+    """Verify non-numeric values or wrong feature counts return HTTP 422."""
+    bad_type = client.post("/predict", json={"features": ["not_a_number"]})
+    assert bad_type.status_code == 422
+    assert "detail" in bad_type.json()
+
+    wrong_length = client.post("/predict", json={"features": sample_features[:-1]})
+    assert wrong_length.status_code == 422
+    assert "detail" in wrong_length.json()
+
+
+def test_missing_parameters(client: TestClient) -> None:
+    """Verify that missing JSON body is rejected with HTTP 422."""
+    response = client.post("/predict")
+    assert response.status_code == 422
     assert "detail" in response.json()
 
 
-def test_model_artifacts_exist():
+def test_model_artifacts_exist() -> None:
     """Verify serialized .onnx model and labels .json files exist on disk."""
     assert MODEL_PATH.exists(), f"Missing ONNX model file at {MODEL_PATH}"
     assert LABELS_PATH.exists(), f"Missing labels JSON file at {LABELS_PATH}"

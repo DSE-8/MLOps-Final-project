@@ -17,7 +17,7 @@ install:
 	@if ! command -v uv &> /dev/null; then \
 		curl -LsSf https://astral.sh/uv/install.sh | sh; \
 	fi
-	uv sync --locked
+	uv sync --locked --all-groups
 
 # Formats the code (locally)
 format:
