@@ -48,13 +48,12 @@ def export_and_verify_onnx(
     """Convert XGBoost Booster to ONNX and verify numerical parity."""
     num_features = sample_batch.shape[1]
     initial_type = [("input", FloatTensorType([None, num_features]))]
-    model.feature_names = None
+    model.get_booster().feature_names = None
 
     onnx_model = convert_xgboost(
         model,
         initial_types=initial_type,
         target_opset=15,
-        options={id(model): {"zipmap": False}},
     )
     with open(onnx_path, "wb") as f:
         f.write(onnx_model.SerializeToString())
@@ -65,7 +64,7 @@ def export_and_verify_onnx(
         onnx_path, sess_options=opts, providers=["CPUExecutionProvider"]
     )
 
-    xgb_prob_pos = model.predict(xgb.DMatrix(sample_batch))
+    xgb_prob_pos = model.predict_proba(sample_batch)[:, 1]
     ort_outputs = ort_session.run(None, {"input": sample_batch})
     ort_prob_pos = ort_outputs[1][:, 1]
 
@@ -91,7 +90,7 @@ def main() -> None:
     _, _, X_test, y_test = get_splits()
     X_test = np.ascontiguousarray(X_test, dtype=np.float32)
 
-    probs = model.predict(xgb.DMatrix(X_test))
+    probs = model.predict_proba(X_test)[:, 1]
     test_pr_auc = float(average_precision_score(y_test, probs))
 
     print(f"Test PR-AUC: {test_pr_auc:.4f}")

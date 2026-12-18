@@ -72,7 +72,7 @@ def test_gui_shows_api_error() -> None:
     errmsg = f"Expected N features, got {len(EXPECTED_FEATURES)}"
     error = fake_response(422, {"detail": errmsg})
     with patch.object(gui.requests, "post", return_value=error):
-        assert gui.predict(SAMPLE_INPUT) == errmsg
+        assert gui.predict(SAMPLE_INPUT) == f"Error 422: {errmsg}"
 
 
 def test_gui_shows_error_without_json() -> None:

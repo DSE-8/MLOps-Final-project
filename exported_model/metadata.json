@@ -1,7 +1,8 @@
 {
-    "model_name": "oxford_pets_classifier",
+    "model_name": "XGBoost_classifier",
     "version": 1,
-    "run_id": "643e777f52c34a1485fe469d2d737efd",
-    "val_accuracy": 0.8777173913043478,
-    "test_accuracy": 0.8691741618969746
+    "run_id": "21a60224b9c241d2a4680a2a4d1c1df6",
+    "num_features": 20,
+    "val_pr_auc": 0.7837945897768478,
+    "test_pr_auc": 0.7837945897768478
 }

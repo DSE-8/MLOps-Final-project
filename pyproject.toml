@@ -11,6 +11,7 @@ dependencies = [
     "jinja2>=3.1.6",
     "numpy>=2.5.4",
     "onnxruntime>=1.32.0",
+    "optuna-integration[xgboost]>=5.1.0",
     "requests>=2.34.2",
     "uvicorn>=0.54.0",
 ]
