@@ -30,23 +30,34 @@ TEMPLATES_DIR = BASE_DIR / "templates"
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 
 
-class PredictRequest(BaseModel):
-    """Request payload for a single tabular feature vector."""
+class PatientRecord(BaseModel):
+    """Raw patient attributes matching the Stroke dataset schema."""
 
-    features: list[float] = Field(
-        ...,
-        description="Ordered list of numerical input features matching model schema.",
-        examples=[[0.1] * 20],
-    )
+    gender: str = Field(..., examples=["Male"])
+    age: float = Field(..., ge=0, examples=[67.0])
+    hypertension: int = Field(..., ge=0, le=1, examples=[0])
+    heart_disease: int = Field(..., ge=0, le=1, examples=[1])
+    ever_married: str = Field(..., examples=["Yes"])
+    work_type: str = Field(..., examples=["Private"])
+    Residence_type: str = Field(..., examples=["Urban"])
+    avg_glucose_level: float = Field(..., gt=0, examples=[228.69])
+    bmi: float | None = Field(default=None, examples=[36.6])
+    smoking_status: str = Field(..., examples=["formerly smoked"])
+
+
+class PredictRequest(BaseModel):
+    """Request payload for a single patient record."""
+
+    features: PatientRecord
 
 
 class BatchPredictRequest(BaseModel):
-    """Request payload for multiple tabular feature vectors."""
+    """Request payload for multiple patient records."""
 
-    instances: list[list[float]] = Field(
+    instances: list[PatientRecord] = Field(
         ...,
         min_length=1,
-        description="List of feature vectors for batch scoring.",
+        description="List of patient records for batch scoring.",
     )
 
 
@@ -101,7 +112,11 @@ def health(request: Request):
     classifier = getattr(request.app.state, "classifier", None)
     if classifier is None:
         raise HTTPException(status_code=503, detail="Model is not loaded.")
-    return {"status": "ok", "num_features": classifier.num_features}
+    return {
+        "status": "ok",
+        "num_features": len(classifier.expected_features),
+        "features": sorted(classifier.expected_features),
+    }
 
 
 @app.post("/predict")
@@ -112,7 +127,9 @@ async def predict_row(request: Request, payload: PredictRequest):
         raise HTTPException(status_code=500, detail="Model is not loaded.")
 
     try:
-        prediction = await run_in_threadpool(classifier.predict, payload.features)
+        prediction = await run_in_threadpool(
+            classifier.predict, payload.features.model_dump()
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -127,9 +144,8 @@ async def predict_batch(request: Request, payload: BatchPredictRequest):
         raise HTTPException(status_code=500, detail="Model is not loaded.")
 
     try:
-        predictions = await run_in_threadpool(
-            classifier.predict_batch, payload.instances
-        )
+        records = [item.model_dump() for item in payload.instances]
+        predictions = await run_in_threadpool(classifier.predict_batch, records)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

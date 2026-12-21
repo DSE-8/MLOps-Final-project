@@ -27,69 +27,74 @@ class ONNXClassifier:
         self.session = ort.InferenceSession(
             model_path, sess_options=opts, providers=["CPUExecutionProvider"]
         )
-        self.input_name = self.session.get_inputs()[0].name
-        self.num_features = self.session.get_inputs()[0].shape[1]
+        self.input_types: dict[str, str] = {
+            inp.name: inp.type for inp in self.session.get_inputs()
+        }
+        self.expected_features: set[str] = set(self.input_types.keys())
 
         with open(labels_path, "r", encoding="utf-8") as f:
             raw_labels = json.load(f)
             self.labels = {int(k): v for k, v in raw_labels.items()}
 
-    def preprocess(self, features: list[float] | np.ndarray) -> np.ndarray:
-        """Validate shape/feature count and cast to contiguous float32 2D array."""
-        arr = np.ascontiguousarray(features, dtype=np.float32)
-
-        if arr.ndim == 1:
-            arr = np.expand_dims(arr, axis=0)
-        elif arr.ndim != 2:
-            raise ValueError(f"Expected 1D or 2D input array, got {arr.ndim}D")
-
-        if arr.shape[1] != self.num_features:
+    def preprocess(self, records: dict | list[dict]) -> dict[str, np.ndarray]:
+        """Validate feature keys and convert raw record(s) into named (N, 1) arrays."""
+        if isinstance(records, dict):
+            batch = [records]
+        elif (
+            isinstance(records, list)
+            and records
+            and all(isinstance(r, dict) for r in records)
+        ):
+            batch = records
+        else:
             raise ValueError(
-                f"Expected {self.num_features} features, got {arr.shape[1]}"
+                "Expected a feature dict or a non-empty list of feature dicts."
             )
 
-        return arr
+        feed_dict: dict[str, np.ndarray] = {}
+        for col, ort_type in self.input_types.items():
+            missing_rows = [i for i, row in enumerate(batch) if col not in row]
+            if missing_rows:
+                raise ValueError(
+                    f"Missing required feature '{col}' in row(s): {missing_rows}"
+                )
 
-    def predict(self, features: list[float] | np.ndarray) -> dict:
-        """Run single-row ONNX prediction and return label, probability, and confidence."""
-        input_tensor = self.preprocess(features)
-        if input_tensor.shape[0] != 1:
-            raise ValueError(
-                f"predict() expects 1 sample, got {input_tensor.shape[0]}. Use predict_batch() for multiple rows."
-            )
+            values = [row[col] for row in batch]
+            if "string" in ort_type:
+                cleaned = ["" if v is None else str(v) for v in values]
+                feed_dict[col] = np.array(cleaned, dtype=object).reshape(-1, 1)
+            else:
+                cleaned = [np.nan if v is None else float(v) for v in values]
+                feed_dict[col] = np.ascontiguousarray(
+                    cleaned, dtype=np.float32
+                ).reshape(-1, 1)
 
-        outputs = self.session.run(None, {self.input_name: input_tensor})
+        return feed_dict
 
-        # With zipmap=False, outputs[1] has shape (1, 2): [prob_class_0, prob_class_1]
-        probabilities = outputs[1][0]
-        pos_prob = float(probabilities[1])
-
+    def _format_prediction(self, row_probs: np.ndarray) -> dict:
+        """Convert class probabilities [prob_0, prob_1] into a structured response."""
+        pos_prob = float(row_probs[1])
         class_idx = int(pos_prob >= self.threshold)
-        class_label = self.labels.get(class_idx, "Unknown")
-
         return {
             "class_index": class_idx,
-            "class_label": class_label,
+            "class_label": self.labels.get(class_idx, "Unknown"),
             "positive_probability": pos_prob,
-            "confidence_score": float(probabilities[class_idx]),
+            "confidence_score": float(row_probs[class_idx]),
         }
 
-    def predict_batch(self, features: list[list[float]] | np.ndarray) -> list[dict]:
-        """Run vectorized ONNX inference for multiple rows in a single session call."""
-        input_tensor = self.preprocess(features)
-        outputs = self.session.run(None, {self.input_name: input_tensor})
-        probabilities = outputs[1]  # Shape: (N, 2)
-
-        results = []
-        for row_probs in probabilities:
-            pos_prob = float(row_probs[1])
-            class_idx = int(pos_prob >= self.threshold)
-            results.append(
-                {
-                    "class_index": class_idx,
-                    "class_label": self.labels.get(class_idx, "Unknown"),
-                    "positive_probability": pos_prob,
-                    "confidence_score": float(row_probs[class_idx]),
-                }
+    def predict(self, features: dict) -> dict:
+        """Run single-row ONNX prediction and return label, probability, and confidence."""
+        if not isinstance(features, dict):
+            raise ValueError(
+                "predict() expects a single feature dict. Use predict_batch() for multiple rows."
             )
-        return results
+
+        feed_dict = self.preprocess(features)
+        outputs = self.session.run(None, feed_dict)
+        return self._format_prediction(outputs[1][0])
+
+    def predict_batch(self, features: list[dict]) -> list[dict]:
+        """Run vectorized ONNX inference for multiple records in a single session call."""
+        feed_dict = self.preprocess(features)
+        outputs = self.session.run(None, feed_dict)
+        return [self._format_prediction(row_probs) for row_probs in outputs[1]]

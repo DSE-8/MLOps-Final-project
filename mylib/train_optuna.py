@@ -7,37 +7,40 @@ import os
 import tempfile
 import torch
 import mlflow
-import mlflow.pytorch
-import mlflow.xgboost
+import mlflow.sklearn
 from mlflow.tracking import MlflowClient
 from mlflow.entities import Metric
 import time
+import pandas as pd
 import optuna
 from optuna.samplers import TPESampler
 from optuna.pruners import MedianPruner
-from optuna.integration import XGBoostPruningCallback
+from optuna_integration import XGBoostPruningCallback
 from sklearn.metrics import average_precision_score, log_loss
 import xgboost as xgb
 import numpy as np
+from sklearn.pipeline import Pipeline
 
-from mylib.data import SEED, get_splits
+from mylib.data import SEED, get_splits, build_pipeline
 
 MODEL_NAME = "XGBoost_classifier"
 SEED = 42
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+DEVICE = "cpu"  # "cuda" if torch.cuda.is_available() else "cpu"
 
 
 @dataclass
 class DatasetSplits:
     """Container for train/validation arrays to keep function signatures clean."""
 
-    X_train: np.ndarray
+    X_train: pd.DataFrame
     y_train: np.ndarray
-    X_val: np.ndarray
+    X_val: pd.DataFrame
     y_val: np.ndarray
 
 
-def build_model(params: dict, early_stopping_rounds: int = 30) -> xgb.XGBClassifier:
+def build_model(
+    X_sample: pd.DataFrame, params: dict, early_stopping_rounds: int = 30
+) -> Pipeline:
     """Build the binary XGBoost classifier with given hyperparameters."""
     default_params = {
         "objective": "binary:logistic",
@@ -48,11 +51,11 @@ def build_model(params: dict, early_stopping_rounds: int = 30) -> xgb.XGBClassif
         "random_state": SEED,
     }
     default_params.update(params)
-    return xgb.XGBClassifier(**default_params)
+    return build_pipeline(X_sample, xgb.XGBClassifier(**default_params))
 
 
 def train_and_eval(
-    model: xgb.XGBClassifier, data: DatasetSplits, trial: optuna.Trial | None = None
+    model: Pipeline, data: DatasetSplits, trial: optuna.Trial | None = None
 ) -> float:
     """Training and evaluation with fast batch MLflow logging and Optuna pruning."""
     callbacks = (
@@ -60,12 +63,16 @@ def train_and_eval(
         if trial is not None
         else []
     )
-    model.set_params(callbacks=callbacks)
+    model.set_params(classifier__callbacks=callbacks)
+    X_val_encoded = (
+        model.named_steps["preprocessor"].fit(data.X_train).transform(data.X_val)
+    )
+
     model.fit(
         data.X_train,
         data.y_train,
-        eval_set=[(data.X_val, data.y_val)],
-        verbose=False,
+        classifier__eval_set=[(X_val_encoded, data.y_val)],
+        classifier__verbose=False,
     )
 
     train_probs = model.predict_proba(data.X_train)[:, 1]
@@ -73,7 +80,8 @@ def train_and_eval(
     val_pr_auc = float(average_precision_score(data.y_val, val_probs))
 
     # Batch-log step-by-step boosting metrics
-    evals_result = model.evals_result()
+    classifier = model.named_steps["classifier"]
+    evals_result = classifier.evals_result()
     client = MlflowClient()
     run_id = mlflow.active_run().info.run_id
     now_ms = int(time.time() * 1000)
@@ -90,7 +98,9 @@ def train_and_eval(
             "train_pr_auc": float(average_precision_score(data.y_train, train_probs)),
             "val_loss": float(log_loss(data.y_val, val_probs)),
             "val_pr_auc": val_pr_auc,
-            "best_iteration": getattr(model, "best_iteration", model.n_estimators),
+            "best_iteration": getattr(
+                classifier, "best_iteration", classifier.n_estimators
+            ),
         }
     )
     return val_pr_auc
@@ -125,7 +135,7 @@ def objective(
                 "dataset": "imbalanced_binary_tabular",
             }
         )
-        return train_and_eval(build_model(params), data, trial=trial)
+        return train_and_eval(build_model(data.X_train, params), data, trial=trial)
 
 
 def log_champion_run(best_params: dict, data: DatasetSplits) -> None:
@@ -133,18 +143,23 @@ def log_champion_run(best_params: dict, data: DatasetSplits) -> None:
     with mlflow.start_run(run_name="best_champion_run", nested=True):
         mlflow.log_params(best_params)
 
-        champion_model = build_model(best_params)
+        champion_model = build_model(data.X_train, best_params)
         final_val_pr_auc = train_and_eval(champion_model, data)
         mlflow.log_metric("champion_val_pr_auc", final_val_pr_auc)
 
         class_names = ["negative", "positive"]
         mlflow.log_dict(dict(enumerate(class_names)), "labels.json")
 
-        mlflow.xgboost.log_model(
-            xgb_model=champion_model,
-            artifact_path="model",
+        mlflow.sklearn.log_model(
+            sk_model=champion_model,
+            name="model",
             registered_model_name=MODEL_NAME,
-            input_example=data.X_train[:1],
+            input_example=data.X_train.iloc[:1],
+            skops_trusted_types=[
+                "numpy.dtype",
+                "xgboost.core.Booster",
+                "xgboost.sklearn.XGBClassifier",
+            ],
         )
 
 

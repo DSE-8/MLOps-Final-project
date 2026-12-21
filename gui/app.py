@@ -20,21 +20,18 @@ API_URL = os.environ.get("API_URL", "http://localhost:8000").rstrip("/")
 TIMEOUT = float(os.environ.get("API_TIMEOUT", "90"))
 
 
-def parse_features(raw_text: str) -> list[float]:
-    """Parse a comma-separated (or whitespace-separated) string into floats."""
-    if not raw_text or not raw_text.strip():
-        raise ValueError("Please enter comma-separated numerical feature values.")
-
-    # Normalize brackets/newlines so users can paste Python lists or CSV rows directly
-    cleaned = raw_text.strip().strip("[]")
-    tokens = [tok.strip() for tok in cleaned.split(",") if tok.strip()]
-
-    try:
-        return [float(tok) for tok in tokens]
-    except ValueError as exc:
-        raise ValueError(
-            "All feature values must be valid numbers separated by commas."
-        ) from exc
+FEATURE_KEYS = (
+    "gender",
+    "age",
+    "hypertension",
+    "heart_disease",
+    "ever_married",
+    "work_type",
+    "Residence_type",
+    "avg_glucose_level",
+    "bmi",
+    "smoking_status",
+)
 
 
 def format_prediction(prediction: dict) -> str:
@@ -51,17 +48,39 @@ def format_prediction(prediction: dict) -> str:
     )
 
 
-def predict(features_text: str) -> str:
-    """Parse user features, call the /predict API, and return a readable result."""
+def _build_payload(values: tuple) -> dict:
+    """Validate required numeric inputs and assemble the /predict JSON payload."""
+    raw = dict(zip(FEATURE_KEYS, values))
+    if raw["age"] is None or raw["avg_glucose_level"] is None:
+        raise ValueError("Age and Average Glucose Level are required.")
+
+    return {
+        "features": {
+            "gender": str(raw["gender"]),
+            "age": float(raw["age"]),
+            "hypertension": int(raw["hypertension"]),
+            "heart_disease": int(raw["heart_disease"]),
+            "ever_married": str(raw["ever_married"]),
+            "work_type": str(raw["work_type"]),
+            "Residence_type": str(raw["Residence_type"]),
+            "avg_glucose_level": float(raw["avg_glucose_level"]),
+            "bmi": None if raw["bmi"] is None else float(raw["bmi"]),
+            "smoking_status": str(raw["smoking_status"]),
+        }
+    }
+
+
+def predict(*args) -> str:
+    """Build patient feature payload, call the /predict API, and return a readable result."""
     try:
-        features = parse_features(features_text)
+        payload = _build_payload(args)
     except ValueError as exc:
         return f"Input Error: {exc}"
 
     try:
         response = requests.post(
             f"{API_URL}/predict",
-            json={"features": features},
+            json=payload,
             timeout=TIMEOUT,
         )
     except requests.exceptions.Timeout:
@@ -79,19 +98,45 @@ def predict(features_text: str) -> str:
     return f"Error {response.status_code}: {detail}"
 
 
-SAMPLE_ROW = ", ".join(["0.10"] * 20)
-
 # GUI created using Gradio
 demo = gr.Interface(
     fn=predict,
-    inputs=gr.Textbox(
-        label="Feature Vector (comma-separated numbers)",
-        placeholder="e.g. 0.12, -1.45, 0.88, ...",
-        value=SAMPLE_ROW,
-        lines=3,
-    ),
+    inputs=[
+        gr.Dropdown(["Male", "Female", "Other"], value="Male", label="Gender"),
+        gr.Number(value=67.0, minimum=0, maximum=120, label="Age"),
+        gr.Radio([("No", 0), ("Yes", 1)], value=0, label="Hypertension"),
+        gr.Radio([("No", 0), ("Yes", 1)], value=1, label="Heart Disease"),
+        gr.Radio(["Yes", "No"], value="Yes", label="Ever Married"),
+        gr.Dropdown(
+            ["Private", "Self-employed", "Govt_job", "children", "Never_worked"],
+            value="Private",
+            label="Work Type",
+        ),
+        gr.Radio(["Urban", "Rural"], value="Urban", label="Residence Type"),
+        gr.Number(value=228.69, minimum=0.1, label="Average Glucose Level"),
+        gr.Number(value=36.6, minimum=0, label="BMI (leave empty if unknown)"),
+        gr.Dropdown(
+            ["formerly smoked", "never smoked", "smokes", "Unknown"],
+            value="formerly smoked",
+            label="Smoking Status",
+        ),
+    ],
     outputs=gr.Textbox(label="Prediction", lines=4),
-    examples=[[SAMPLE_ROW]],
+    examples=[
+        [
+            "Male",
+            67.0,
+            0,
+            1,
+            "Yes",
+            "Private",
+            "Urban",
+            228.69,
+            36.6,
+            "formerly smoked",
+        ],
+        ["Female", 28.0, 0, 0, "No", "Private", "Rural", 85.5, 22.1, "never smoked"],
+    ],
     title="Tabular Classifier created with FastAPI and Gradio",
     description=(
         "Interactive imbalanced binary classifier using the /predict endpoint of the API. "

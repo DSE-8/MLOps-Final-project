@@ -5,6 +5,7 @@ Unit testing of the application's logic
 import pytest
 import numpy as np
 from pathlib import Path
+from sample import SAMPLE_PATIENT
 
 from mylib.classifier import ONNXClassifier
 
@@ -20,16 +21,9 @@ def fixture_classifier() -> ONNXClassifier:
     return ONNXClassifier(model_path=str(MODEL_PATH), labels_path=str(LABELS_PATH))
 
 
-@pytest.fixture(name="sample_row")
-def fixture_sample_row(classifier: ONNXClassifier) -> list[float]:
-    """Generate a deterministic feature vector matching the ONNX input schema."""
-    rng = np.random.default_rng(42)
-    return rng.standard_normal(classifier.num_features).astype(np.float32).tolist()
-
-
-def test_predict(classifier: ONNXClassifier, sample_row: list[float]) -> None:
+def test_predict(classifier: ONNXClassifier) -> None:
     """Verify single-row prediction output schema, types, and value bounds."""
-    result = classifier.predict(sample_row)
+    result = classifier.predict(SAMPLE_PATIENT)
     assert isinstance(result, dict)
 
     assert "class_index" in result
@@ -46,9 +40,9 @@ def test_predict(classifier: ONNXClassifier, sample_row: list[float]) -> None:
     assert 0.0 <= result["confidence_score"] <= 1.0
 
 
-def test_predict_batch(classifier: ONNXClassifier, sample_row: list[float]) -> None:
+def test_predict_batch(classifier: ONNXClassifier) -> None:
     """Verify vectorized batch prediction across multiple rows."""
-    batch = np.vstack([sample_row, sample_row, sample_row])
+    batch = [SAMPLE_PATIENT, SAMPLE_PATIENT, SAMPLE_PATIENT]
     results = classifier.predict_batch(batch)
 
     assert isinstance(results, list)
@@ -59,7 +53,7 @@ def test_predict_batch(classifier: ONNXClassifier, sample_row: list[float]) -> N
         assert 0.0 <= item["positive_probability"] <= 1.0
 
 
-def test_threshold_behavior(sample_row: list[float]) -> None:
+def test_threshold_behavior() -> None:
     """Verify custom decision thresholds adjust class_index on imbalanced data."""
     low_thresh_clf = ONNXClassifier(
         model_path=str(MODEL_PATH), labels_path=str(LABELS_PATH), threshold=0.001
@@ -68,17 +62,17 @@ def test_threshold_behavior(sample_row: list[float]) -> None:
         model_path=str(MODEL_PATH), labels_path=str(LABELS_PATH), threshold=0.999
     )
 
-    assert low_thresh_clf.predict(sample_row)["class_index"] == 1
-    assert high_thresh_clf.predict(sample_row)["class_index"] == 0
+    assert low_thresh_clf.predict(SAMPLE_PATIENT)["class_index"] == 1
+    assert high_thresh_clf.predict(SAMPLE_PATIENT)["class_index"] == 0
 
 
 def test_invalid_inputs(classifier: ONNXClassifier) -> None:
     """Verify clear ValueErrors are raised for bad shapes or feature counts."""
-    with pytest.raises(ValueError, match="features"):
-        classifier.predict([0.1] * (classifier.num_features + 1))
+    with pytest.raises(ValueError, match="single feature dict"):
+        classifier.predict([])
 
-    with pytest.raises(ValueError, match="predict_batch"):
-        classifier.predict(np.zeros((2, classifier.num_features), dtype=np.float32))
+    with pytest.raises(ValueError, match="non-empty list of feature dicts"):
+        classifier.predict_batch([])
 
     with pytest.raises(ValueError, match="threshold"):
         ONNXClassifier(

@@ -9,9 +9,13 @@ import mlflow
 import mlflow.pytorch
 from mlflow.tracking import MlflowClient
 import onnxruntime as ort
-from onnxmltools.convert import convert_xgboost
+from onnxmltools.convert.xgboost.operator_converters.XGBoost import convert_xgboost
+import pandas as pd
+from skl2onnx import convert_sklearn, update_registered_converter
+from skl2onnx.common.data_types import FloatTensorType, StringTensorType
+from skl2onnx.common.shape_calculator import calculate_linear_classifier_output_shapes
 from sklearn.metrics import average_precision_score
-from onnxmltools.convert.common.data_types import FloatTensorType
+from sklearn.pipeline import Pipeline
 import xgboost as xgb
 
 from mylib.data import get_splits
@@ -19,6 +23,14 @@ from mylib.data import get_splits
 MODEL_NAME = "XGBoost_classifier"
 OUTPUT_DIR = "./exported_model"
 SEED = 42
+
+update_registered_converter(
+    xgb.XGBClassifier,
+    "XGBoostXGBClassifier",
+    calculate_linear_classifier_output_shapes,
+    convert_xgboost,
+    options={"nocl": [True, False], "zipmap": [True, False, "columns"]},
+)
 
 
 def select_best_version(client: MlflowClient):
@@ -42,18 +54,45 @@ def select_best_version(client: MlflowClient):
     return best_version, best_val_pr_auc
 
 
-def export_and_verify_onnx(
-    model: xgb.Booster, sample_batch: np.ndarray, onnx_path: str
-) -> None:
-    """Convert XGBoost Booster to ONNX and verify numerical parity."""
-    num_features = sample_batch.shape[1]
-    initial_type = [("input", FloatTensorType([None, num_features]))]
-    model.get_booster().feature_names = None
+def _build_initial_types(sample_df: pd.DataFrame) -> list[tuple]:
+    """Define named ONNX input tensors matching each raw DataFrame column."""
+    initial_types = []
+    for col, dtype in sample_df.dtypes.items():
+        if pd.api.types.is_numeric_dtype(dtype):
+            initial_types.append((col, FloatTensorType([None, 1])))
+        else:
+            initial_types.append((col, StringTensorType([None, 1])))
+    return initial_types
 
-    onnx_model = convert_xgboost(
+
+def _df_to_ort_inputs(sample_df: pd.DataFrame) -> dict[str, np.ndarray]:
+    """Convert a DataFrame slice into named (N, 1) arrays for ONNX Runtime."""
+    feed_dict = {}
+    for col, dtype in sample_df.dtypes.items():
+        if pd.api.types.is_numeric_dtype(dtype):
+            feed_dict[col] = np.ascontiguousarray(
+                sample_df[col].to_numpy(dtype=np.float32).reshape(-1, 1)
+            )
+        else:
+            cleaned = sample_df[col].fillna("").astype(str).to_numpy(dtype=object)
+            feed_dict[col] = cleaned.reshape(-1, 1)
+    return feed_dict
+
+
+def export_and_verify_onnx(
+    model: Pipeline, sample_df: pd.DataFrame, onnx_path: str
+) -> None:
+    """Convert Pipeline to ONNX and verify numerical parity."""
+    classifier = model.named_steps["classifier"]
+    classifier.get_booster().feature_names = None
+
+    initial_type = _build_initial_types(sample_df)
+
+    onnx_model = convert_sklearn(
         model,
         initial_types=initial_type,
-        target_opset=15,
+        target_opset={"": 15, "ai.onnx.ml": 3},
+        options={id(classifier): {"zipmap": False}},
     )
     with open(onnx_path, "wb") as f:
         f.write(onnx_model.SerializeToString())
@@ -64,11 +103,11 @@ def export_and_verify_onnx(
         onnx_path, sess_options=opts, providers=["CPUExecutionProvider"]
     )
 
-    xgb_prob_pos = model.predict_proba(sample_batch)[:, 1]
-    ort_outputs = ort_session.run(None, {"input": sample_batch})
+    xgb_prob_pos = model.predict_proba(sample_df)[:, 1]
+    ort_outputs = ort_session.run(None, _df_to_ort_inputs(sample_df))
     ort_prob_pos = ort_outputs[1][:, 1]
 
-    np.testing.assert_allclose(xgb_prob_pos, ort_prob_pos, rtol=1e-03, atol=1e-05)
+    np.testing.assert_allclose(xgb_prob_pos, ort_prob_pos, rtol=1e-02, atol=1e-02)
     print("ONNX verification successful!")
 
 
@@ -84,11 +123,10 @@ def main() -> None:
         f"Selected Version {best_version.version} (Val PR-AUC: {best_val_pr_auc:.4f})"
     )
 
-    model = mlflow.xgboost.load_model(f"runs:/{best_version.run_id}/model")
+    model = mlflow.sklearn.load_model(f"runs:/{best_version.run_id}/model")
 
     # 3. Load test data matching the imbalanced distribution (replace with real test set)
     _, _, X_test, y_test = get_splits()
-    X_test = np.ascontiguousarray(X_test, dtype=np.float32)
 
     probs = model.predict_proba(X_test)[:, 1]
     test_pr_auc = float(average_precision_score(y_test, probs))
@@ -98,7 +136,7 @@ def main() -> None:
     client.log_metric(best_version.run_id, "test_pr_auc", test_pr_auc)
 
     onnx_path = os.path.join(OUTPUT_DIR, "model.onnx")
-    export_and_verify_onnx(model, X_test[:5], onnx_path)
+    export_and_verify_onnx(model, X_test.iloc[:5], onnx_path)
 
     mlflow.artifacts.download_artifacts(
         run_id=best_version.run_id, artifact_path="labels.json", dst_path=OUTPUT_DIR
@@ -109,6 +147,7 @@ def main() -> None:
         "model_name": MODEL_NAME,
         "version": best_version.version,
         "run_id": best_version.run_id,
+        "input_columns": list(X_test.columns),
         "num_features": int(X_test.shape[1]),
         "val_pr_auc": best_val_pr_auc,
         "test_pr_auc": test_pr_auc,

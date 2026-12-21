@@ -11,7 +11,6 @@ dependencies = [
     "jinja2>=3.1.6",
     "numpy>=2.5.4",
     "onnxruntime>=1.32.0",
-    "optuna-integration[xgboost]>=5.1.0",
     "requests>=2.34.2",
     "uvicorn>=0.54.0",
 ]
@@ -32,11 +31,15 @@ train = [
     "scikit-learn>=1.6.0",
     "xgboost>=3.4.1",
     "onnxmltools>=1.17.0",
+    "kagglehub>=1.0.3",
+    "optuna-integration[xgboost]>=5.1.0",
+    "skl2onnx>=1.21.0",
 ]
 
 [tool.coverage.run]
 omit = [
     "mylib/data.py",
     "mylib/select_and_export.py",
+    "mylib/download_data.py",
     "mylib/train_optuna.py",
 ]

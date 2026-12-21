@@ -5,6 +5,7 @@ Integration testing with the API
 from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
+from sample import SAMPLE_PATIENT
 
 from api.api import app
 
@@ -45,9 +46,9 @@ def test_health_endpoint(client: TestClient) -> None:
     assert payload["num_features"] > 0
 
 
-def test_predict(client: TestClient, sample_features: list[float]) -> None:
+def test_predict(client: TestClient) -> None:
     """Verify that /predict returns class index, label, probability, and confidence."""
-    response = client.post("/predict", json={"features": sample_features})
+    response = client.post("/predict", json={"features": SAMPLE_PATIENT})
 
     assert response.status_code == 200
     data = response.json()
@@ -59,11 +60,11 @@ def test_predict(client: TestClient, sample_features: list[float]) -> None:
     assert 0.0 <= prediction["confidence_score"] <= 1.0
 
 
-def test_predict_batch(client: TestClient, sample_features: list[float]) -> None:
+def test_predict_batch(client: TestClient) -> None:
     """Verify that /predict/batch scores multiple rows in a single call."""
     response = client.post(
         "/predict/batch",
-        json={"instances": [sample_features, sample_features]},
+        json={"instances": [SAMPLE_PATIENT, SAMPLE_PATIENT]},
     )
 
     assert response.status_code == 200
@@ -75,13 +76,15 @@ def test_predict_batch(client: TestClient, sample_features: list[float]) -> None
         assert isinstance(item["class_label"], str)
 
 
-def test_invalid_parameters(client: TestClient, sample_features: list[float]) -> None:
+def test_invalid_parameters(client: TestClient) -> None:
     """Verify non-numeric values or wrong feature counts return HTTP 422."""
     bad_type = client.post("/predict", json={"features": ["not_a_number"]})
     assert bad_type.status_code == 422
     assert "detail" in bad_type.json()
 
-    wrong_length = client.post("/predict", json={"features": sample_features[:-1]})
+    wrong_length = client.post(
+        "/predict", json={"features": {**SAMPLE_PATIENT, "age": -5.0}}
+    )
     assert wrong_length.status_code == 422
     assert "detail" in wrong_length.json()
 

@@ -1544,6 +1544,37 @@ wheels = [
 ]
 
 [[package]]
+name = "kagglehub"
+version = "1.0.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "certifi" },
+    { name = "kagglesdk" },
+    { name = "packaging" },
+    { name = "pyyaml" },
+    { name = "requests" },
+    { name = "tqdm" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/60/a4/b8780c459360685fc3adf4588a1592be2329de13170302abe98c04f44099/kagglehub-1.0.3.tar.gz", hash = "sha256:1ce657f17f836992bf9c341d4b203380e33beed336dffff970af10457424778b", size = 124370, upload-time = "2026-10-21T23:02:33.551Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0e/49/008002e0bf9bb4cfca85ce5e44314aef39f9a33dd15e31904d659ebca2d8/kagglehub-1.0.3-py3-none-any.whl", hash = "sha256:332f667ea08a173f6fd8e379291b45fafce03351a32582e1500c247b41510d93", size = 73331, upload-time = "2026-10-21T23:02:32.326Z" },
+]
+
+[[package]]
+name = "kagglesdk"
+version = "0.1.40"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "certifi" },
+    { name = "protobuf" },
+    { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/55/cd/1ba3c20f820ce4e097888d9cabbbead4dd370e2b2a8b167355af5b74ab01/kagglesdk-0.1.40.tar.gz", hash = "sha256:673930d115f4606a020ea5637c3b2582f4d4adb9e91c0590511ff3bb248e88c0", size = 253692, upload-time = "2026-12-16T00:48:11.89Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ce/30/7d4a9376a59dd7a48deb615dceaaaaf93477c01da10c6d8298c37ad56da0/kagglesdk-0.1.40-py3-none-any.whl", hash = "sha256:0c5d1cbca7372eead1147ec3dd2727801cec1e59bfb8c9967e2500b1272a3f6a", size = 305940, upload-time = "2026-12-16T00:48:10.787Z" },
+]
+
+[[package]]
 name = "kiwisolver"
 version = "1.5.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1968,7 +1999,6 @@ dependencies = [
     { name = "jinja2" },
     { name = "numpy" },
     { name = "onnxruntime" },
-    { name = "optuna-integration", extra = ["xgboost"] },
     { name = "requests" },
     { name = "uvicorn" },
 ]
@@ -1982,11 +2012,14 @@ dev = [
     { name = "pytest-cov" },
 ]
 train = [
+    { name = "kagglehub" },
     { name = "mlflow" },
     { name = "onnx" },
     { name = "onnxmltools" },
     { name = "optuna" },
+    { name = "optuna-integration", extra = ["xgboost"] },
     { name = "scikit-learn" },
+    { name = "skl2onnx" },
     { name = "torch" },
     { name = "xgboost" },
 ]
@@ -1999,7 +2032,6 @@ requires-dist = [
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "numpy", specifier = ">=2.5.4" },
     { name = "onnxruntime", specifier = ">=1.32.0" },
-    { name = "optuna-integration", extras = ["xgboost"], specifier = ">=5.1.0" },
     { name = "requests", specifier = ">=2.34.2" },
     { name = "uvicorn", specifier = ">=0.54.0" },
 ]
@@ -2013,11 +2045,14 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.1.0" },
 ]
 train = [
+    { name = "kagglehub", specifier = ">=1.0.3" },
     { name = "mlflow", specifier = ">=3.18.0" },
     { name = "onnx", specifier = ">=1.23.2" },
     { name = "onnxmltools", specifier = ">=1.17.0" },
     { name = "optuna", specifier = ">=5.1.0" },
+    { name = "optuna-integration", extras = ["xgboost"], specifier = ">=5.1.0" },
     { name = "scikit-learn", specifier = ">=1.6.0" },
+    { name = "skl2onnx", specifier = ">=1.21.0" },
     { name = "torch", specifier = ">=2.15.0" },
     { name = "xgboost", specifier = ">=3.4.1" },
 ]
