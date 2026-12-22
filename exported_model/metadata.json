@@ -1,7 +1,20 @@
 {
-    "model_name": "oxford_pets_classifier",
-    "version": 1,
-    "run_id": "643e777f52c34a1485fe469d2d737efd",
-    "val_accuracy": 0.8777173913043478,
-    "test_accuracy": 0.8691741618969746
+    "model_name": "XGBoost_classifier",
+    "version": 2,
+    "run_id": "d959153f00b949eb905f09225d1c8be3",
+    "input_columns": [
+        "gender",
+        "age",
+        "hypertension",
+        "heart_disease",
+        "ever_married",
+        "work_type",
+        "Residence_type",
+        "avg_glucose_level",
+        "bmi",
+        "smoking_status"
+    ],
+    "num_features": 10,
+    "val_pr_auc": 0.29547659838070783,
+    "test_pr_auc": 0.29547659838070783
 }

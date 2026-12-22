@@ -37,7 +37,7 @@ RUN useradd --create-home --uid 1000 appuser
 
 COPY --from=builder /app/.venv /app/.venv
 COPY api ./api
-COPY mylib ./mylib
+COPY mylib/__init__.py mylib/classifier.py ./mylib/
 COPY templates ./templates
 COPY exported_model/ ./exported_model/
 

@@ -10,14 +10,14 @@ PORT ?= 8000
 SRC := mylib api gui
 
 # Specify targets that are orders, not files, so that it executes them if someone creates a file/folder with the same name
-.PHONY: install format format-check lint test run-api run-gui docker-build docker-run docker-tag docker-push docker-upload refactor all
+.PHONY: install format format-check lint test run-api run-gui docker-build docker-run docker-tag docker-push docker-upload run-train run-select create-model refactor all
 
 # Installs uv (if needed) and the dependencies, failing if uv.lock is out of date
 install:
 	@if ! command -v uv &> /dev/null; then \
 		curl -LsSf https://astral.sh/uv/install.sh | sh; \
 	fi
-	uv sync --locked
+	uv sync --locked --all-groups
 
 # Formats the code (locally)
 format:
@@ -28,7 +28,7 @@ format-check:
 	uv run black --check --diff $(SRC) tests
 
 lint:
-	uv run pylint --recursive=y --disable=R,C $(SRC)
+	uv run pylint --recursive=y $(SRC)
 
 test:
 	uv run python -m pytest tests -vv --cov=mylib --cov=api \
@@ -56,6 +56,14 @@ docker-push:
 	docker push $(DHU)/$(IMAGE):latest
 
 docker-upload: docker-build docker-tag docker-push
+
+run-train:
+	uv run python -m mylib.train_optuna
+
+run-select:
+	uv run python -m mylib.select_and_export
+
+create-model: run-train run-select
 
 refactor: format lint
 

@@ -11,8 +11,6 @@ dependencies = [
     "jinja2>=3.1.6",
     "numpy>=2.5.4",
     "onnxruntime>=1.32.0",
-    "pillow>=13.0.0",
-    "python-multipart>=0.0.34",
     "requests>=2.34.2",
     "uvicorn>=0.54.0",
 ]
@@ -28,14 +26,20 @@ dev = [
 train = [
     "mlflow>=3.18.0",
     "onnx>=1.23.2",
-    "onnxscript>=0.7.2",
     "optuna>=5.1.0",
     "torch>=2.15.0",
-    "torchvision>=0.29.2",
+    "scikit-learn>=1.6.0",
+    "xgboost>=3.4.1",
+    "onnxmltools>=1.17.0",
+    "kagglehub>=1.0.3",
+    "optuna-integration[xgboost]>=5.1.0",
+    "skl2onnx>=1.21.0",
 ]
 
 [tool.coverage.run]
 omit = [
+    "mylib/data.py",
     "mylib/select_and_export.py",
+    "mylib/download_data.py",
     "mylib/train_optuna.py",
 ]
