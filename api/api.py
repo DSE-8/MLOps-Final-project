@@ -11,6 +11,7 @@ Endpoints:
 from contextlib import asynccontextmanager
 from pathlib import Path
 import json
+import time
 
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import HTMLResponse
@@ -19,6 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from mylib.classifier import ONNXClassifier
+from api import metrics
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 EXPORTED_MODEL_DIR = BASE_DIR / "exported_model"
@@ -119,6 +121,12 @@ def health(request: Request):
     }
 
 
+@app.get("/metrics")
+def metrics_page():
+    """Show the monitoring numbers for Prometheus."""
+    return metrics.get_metrics()
+
+
 @app.post("/predict")
 async def predict_row(request: Request, payload: PredictRequest):
     """Single-row prediction endpoint."""
@@ -126,13 +134,18 @@ async def predict_row(request: Request, payload: PredictRequest):
     if classifier is None:
         raise HTTPException(status_code=500, detail="Model is not loaded.")
 
+    metrics.request_count.inc()
+    start = time.time()
     try:
         prediction = await run_in_threadpool(
             classifier.predict, payload.features.model_dump()
         )
     except ValueError as exc:
+        metrics.error_count.inc()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    metrics.prediction_time.observe(time.time() - start)
+    metrics.record_prediction(prediction)
     return {"prediction": prediction}
 
 
